@@ -5,6 +5,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    base: '/nihongo-visual-learner/',
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
