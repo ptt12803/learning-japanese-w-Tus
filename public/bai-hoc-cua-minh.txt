@@ -1,0 +1,3 @@
+// File này chứa các bài học hiện trên MỌI máy (laptop, iPhone, iPad).
+// Cách thêm: mở trang, vào "Bài của mình", bấm "Lưu ra file", rồi chép file đó đè lên file này trên GitHub.
+// Dòng bắt đầu bằng hai dấu gạch chéo là ghi chú, không hiện lên trang.
