@@ -1,6 +1,6 @@
 {
   "name": "Nihongo Visual Learner",
-  "description": "Học chữ cái tiếng Nhật (Hiragana, Katakana, Kanji) qua hình ảnh sinh động, trò chơi tương tác, ngữ pháp, theo dõi tiến trình, hệ thống XP/huy hiệu và đồng bộ dữ liệu thời gian thực giữa các thiết bị.",
+  "description": "Học chữ cái tiếng Nhật (Hiragana, Katakana, Kanji) qua hình ảnh, quy tắc đọc, trò chơi và ngữ pháp cơ bản.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

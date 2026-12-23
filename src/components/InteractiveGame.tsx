@@ -1,21 +1,44 @@
 import { useState, useEffect } from 'react';
-import { Character, UserProgress } from '../types';
-import { HIRAGANA_DATA, KATAKANA_DATA, KANJI_DATA } from '../data/japaneseData';
+import { Character } from '../types';
+import { HIRAGANA_DATA, HIRAGANA_GROUPS } from '../data/hiraganaData';
+import { KANJI_DATA } from '../data/kanjiData';
+import { KATAKANA_DATA, KATAKANA_GROUPS } from '../data/katakanaData';
 import { playSound } from '../utils/audio';
 import { Volume2, Trophy, ArrowRight, RefreshCw, Eye, Sparkles, HelpCircle, Flame, CheckCircle2, Heart } from 'lucide-react';
 
-interface InteractiveGameProps {
-  progress: UserProgress;
-  onAwardXP: (xp: number) => void;
-}
-
 type GameMode = 'idle' | 'flashcards' | 'listening' | 'speedmatch';
 
-export default function InteractiveGame({ progress, onAwardXP }: InteractiveGameProps) {
+// Bộ chữ để chơi. Bỏ các chữ quá hiếm (không có từ ví dụ).
+const POOLS: Record<string, { label: string; chars: Character[] }> = {
+  mix: { label: 'Trộn', chars: [...HIRAGANA_DATA, ...KATAKANA_DATA, ...KANJI_DATA] },
+  hiraBase: { label: 'Hiragana gốc', chars: HIRAGANA_DATA.filter(c => c.category === HIRAGANA_GROUPS.base) },
+  hiraMore: { label: 'Hiragana biến âm, âm ghép', chars: HIRAGANA_DATA.filter(c => c.category !== HIRAGANA_GROUPS.base) },
+  kataBase: { label: 'Katakana gốc', chars: KATAKANA_DATA.filter(c => c.category === KATAKANA_GROUPS.base) },
+  kataMore: { label: 'Katakana biến âm, âm ghép', chars: KATAKANA_DATA.filter(c => c.category !== KATAKANA_GROUPS.base) },
+  kanji: { label: 'Kanji', chars: KANJI_DATA },
+};
+
+// Hai chữ đọc giống nhau (か và カ, 日 và 火) không được ra cùng một ván, nếu không sẽ có hai đáp án đúng
+const soundOf = (c: Character) => c.romaji;
+
+const pickDistinct = (chars: Character[], count: number, exclude: string[] = []) => {
+  const used = new Set(exclude);
+  const picked: Character[] = [];
+  for (const c of [...chars].sort(() => Math.random() - 0.5)) {
+    if (picked.length === count) break;
+    if (used.has(soundOf(c))) continue;
+    used.add(soundOf(c));
+    picked.push(c);
+  }
+  return picked;
+};
+
+export default function InteractiveGame() {
   const [activeMode, setActiveMode] = useState<GameMode>('idle');
 
-  // Unified list of all characters for game pools
-  const allChars = [...HIRAGANA_DATA, ...KATAKANA_DATA, ...KANJI_DATA];
+  // Bộ chữ đang chọn
+  const [poolId, setPoolId] = useState('hiraBase');
+  const allChars = POOLS[poolId].chars.filter(c => c.example);
 
   // --- GAME 1: FLASHCARDS STATES ---
   const [flashcardIndex, setFlashcardIndex] = useState(0);
@@ -37,12 +60,10 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
   const [selectedCards, setSelectedCards] = useState<number[]>([]);
   const [matchTimer, setMatchTimer] = useState(0);
   const [isMatchFinished, setIsMatchFinished] = useState(false);
-  const [matchXPBonus] = useState(50);
 
   // Start Flashcards Mode
   const startFlashcards = () => {
-    // Shuffle and pick 10 random characters
-    const shuffled = [...allChars].sort(() => Math.random() - 0.5).slice(0, 8);
+    const shuffled = pickDistinct(allChars, 8);
     setFlashcardPool(shuffled);
     setFlashcardIndex(0);
     setIsFlipped(false);
@@ -52,7 +73,7 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
 
   // Start Listening Quiz Mode
   const startListening = () => {
-    const shuffled = [...allChars].sort(() => Math.random() - 0.5).slice(0, 10);
+    const shuffled = pickDistinct(allChars, 5);
     setListeningPool(shuffled);
     setScore(0);
     setQuestionCount(1);
@@ -69,10 +90,7 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
       setCurrentQuestion(target);
       
       // Select 3 incorrect options from the general pool
-      const incorrects = allChars
-        .filter(c => c.id !== target.id && c.type === target.type)
-        .sort(() => Math.random() - 0.5)
-        .slice(0, 3);
+      const incorrects = pickDistinct(allChars.filter(c => c.type === target.type), 3, [soundOf(target)]);
       
       // Merge and shuffle options
       const mergedOptions = [target, ...incorrects].sort(() => Math.random() - 0.5);
@@ -82,7 +100,7 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
 
       // Play the sound after a short delay
       setTimeout(() => {
-        playSound.pronounce(target.char, 0.85);
+        playSound.pronounce(target.say ?? target.char, 0.85);
       }, 300);
     }
   }, [activeMode, questionCount, listeningPool]);
@@ -95,7 +113,6 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
 
     if (isAnsCorrect) {
       setScore(prev => prev + 1);
-      onAwardXP(15); // +15 XP for correct answer
       playSound.success();
     } else {
       playSound.error();
@@ -116,7 +133,7 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
   // Start Speed Match Mode
   const startSpeedMatch = () => {
     // Pick 6 random characters
-    const selected = [...allChars].sort(() => Math.random() - 0.5).slice(0, 6);
+    const selected = pickDistinct(allChars, 6);
     
     // Create dual matching cards (Character card & Romaji card)
     const cards: any[] = [];
@@ -131,7 +148,7 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
       cards.push({
         id: `romaji_${c.id}`,
         type: 'romaji',
-        value: c.romaji,
+        value: c.meaning ?? c.romaji, // Kanji thì ghép với nghĩa
         originalId: c.id,
         isMatched: false
       });
@@ -182,7 +199,6 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
             const allMatched = updated.every(c => c.isMatched);
             if (allMatched) {
               setIsMatchFinished(true);
-              onAwardXP(matchXPBonus); // Award massive bonus
               playSound.levelUp();
             } else {
               playSound.success();
@@ -208,9 +224,30 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
           <div>
             <h2 className="text-base font-bold text-zinc-800 dark:text-zinc-100 flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-indigo-500" />
-              Khu trò chơi tương tác (Gamified Arena)
+              Khu trò chơi tương tác
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Luyện tập phản xạ nhanh, thính lực và trực giác qua các thử thách sinh động</p>
+          </div>
+
+          <div className="space-y-2">
+            <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400">Chơi với bộ chữ</span>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(POOLS).map(([id, pool]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={poolId === id}
+                  onClick={() => { setPoolId(id); playSound.click(); }}
+                  className={`px-3.5 py-2 text-xs font-bold rounded-full border transition-colors cursor-pointer ${
+                    poolId === id
+                      ? 'bg-indigo-600 border-indigo-600 text-white'
+                      : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300'
+                  }`}
+                >
+                  {pool.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -254,7 +291,7 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
                 onClick={startListening}
                 className="mt-6 w-full py-2.5 bg-orange-50 hover:bg-orange-100/80 dark:bg-orange-950/20 dark:hover:bg-orange-950/40 text-orange-600 dark:text-orange-400 font-bold text-xs rounded-xl transition-colors cursor-pointer"
               >
-                Thử thách thính lực (+15 XP)
+                Thử thách thính lực
               </button>
             </div>
 
@@ -267,7 +304,7 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
                 <div>
                   <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">Ghép Đôi Siêu Tốc</h3>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
-                    Trò chơi ghép cặp chữ Hiragana/Katakana với Romaji tương ứng. Trò chơi có tính điểm thời gian, kích thích phản xạ.
+                    Ghép từng chữ với cách đọc (Kanji thì ghép với nghĩa), có tính thời gian.
                   </p>
                 </div>
               </div>
@@ -276,7 +313,7 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
                 onClick={startSpeedMatch}
                 className="mt-6 w-full py-2.5 bg-indigo-50 hover:bg-indigo-100/80 dark:bg-indigo-950/20 dark:hover:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 font-bold text-xs rounded-xl transition-colors cursor-pointer"
               >
-                Chơi ghép chữ (+50 XP)
+                Chơi ghép chữ
               </button>
             </div>
           </div>
@@ -299,7 +336,7 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
 
           {/* Flashcard Component */}
           <div
-            onClick={() => { setIsFlipped(!isFlipped); playSound.click(); if(!isFlipped) playSound.pronounce(flashcardPool[flashcardIndex].char); }}
+            onClick={() => { setIsFlipped(!isFlipped); playSound.click(); if(!isFlipped) playSound.pronounce(flashcardPool[flashcardIndex].say ?? flashcardPool[flashcardIndex].char); }}
             className={`w-full aspect-[4/5] bg-white dark:bg-zinc-900 border rounded-3xl p-6 shadow-md hover:shadow-xl transition-all duration-300 transform cursor-pointer flex flex-col justify-between items-center relative select-none ${
               isFlipped ? 'border-indigo-400 ring-2 ring-indigo-500/10' : 'border-zinc-200 dark:border-zinc-800'
             }`}
@@ -307,7 +344,7 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
             {!isFlipped ? (
               // Front Face
               <div className="flex-1 flex flex-col items-center justify-center text-center space-y-6 w-full">
-                <span className="text-[100px] font-black leading-none text-indigo-600 dark:text-indigo-400 block animate-pulse">
+                <span className="text-[100px] font-black leading-none whitespace-nowrap text-indigo-600 dark:text-indigo-400 block animate-pulse">
                   {flashcardPool[flashcardIndex].char}
                 </span>
                 <div className="text-zinc-400 dark:text-zinc-500 text-xs font-semibold uppercase flex items-center gap-1">
@@ -320,19 +357,19 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
               <div className="flex-1 flex flex-col justify-between w-full text-center p-2 animate-scale-up">
                 <div className="space-y-1">
                   <span className="text-5xl font-black text-indigo-500">{flashcardPool[flashcardIndex].char}</span>
-                  <span className="text-sm font-mono font-bold text-zinc-400 block">Romaji: /{flashcardPool[flashcardIndex].romaji}/</span>
+                  <span className="text-sm font-mono font-bold text-zinc-400 block">{flashcardPool[flashcardIndex].hanviet ? `${flashcardPool[flashcardIndex].hanviet} · ${flashcardPool[flashcardIndex].meaning} · ${flashcardPool[flashcardIndex].romaji}` : flashcardPool[flashcardIndex].romaji}</span>
                 </div>
 
                 <div className="bg-amber-500/5 border border-amber-500/10 rounded-2xl p-4 my-4 space-y-2 text-left">
                   <span className="text-xs font-bold text-amber-600 dark:text-amber-400 block">💡 Hình ảnh liên tưởng:</span>
-                  <p className="text-xs text-zinc-600 dark:text-zinc-300 italic leading-relaxed">
-                    "{flashcardPool[flashcardIndex].mnemonic}"
+                  <p className="text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed">
+                    {flashcardPool[flashcardIndex].illustration.symbol} {flashcardPool[flashcardIndex].mnemonic}
                   </p>
                 </div>
 
                 <div className="flex items-center justify-between text-xs p-3 bg-zinc-50 dark:bg-zinc-950/40 rounded-xl">
-                  <span className="font-bold text-zinc-700 dark:text-zinc-300">Ví dụ: {flashcardPool[flashcardIndex].example.word}</span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-medium">{flashcardPool[flashcardIndex].example.meaning}</span>
+                  <span className="font-bold text-zinc-700 dark:text-zinc-300">Ví dụ: {flashcardPool[flashcardIndex].example?.word}</span>
+                  <span className="text-emerald-600 dark:text-emerald-400 font-medium">{flashcardPool[flashcardIndex].example?.meaning}</span>
                 </div>
               </div>
             )}
@@ -355,18 +392,16 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
                 if (flashcardIndex < flashcardPool.length - 1) {
                   setFlashcardIndex(prev => prev + 1);
                   setIsFlipped(false);
-                  onAwardXP(5); // 5 XP per card completed
                   playSound.click();
                 } else {
                   // Finish Pool
-                  onAwardXP(10);
                   setActiveMode('idle');
                   playSound.levelUp();
                 }
               }}
               className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1 shadow-md cursor-pointer"
             >
-              {flashcardIndex === flashcardPool.length - 1 ? 'Hoàn thành bài thẻ (+10 XP)' : 'Thẻ tiếp theo (+5 XP)'}
+              {flashcardIndex === flashcardPool.length - 1 ? 'Hoàn thành bài thẻ' : 'Thẻ tiếp theo'}
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -391,7 +426,7 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
           <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-8 flex flex-col items-center justify-center text-center space-y-4">
             <button
               type="button"
-              onClick={() => playSound.pronounce(currentQuestion.char, 0.8)}
+              onClick={() => playSound.pronounce(currentQuestion.say ?? currentQuestion.char, 0.8)}
               className="w-20 h-20 rounded-full bg-orange-600 hover:bg-orange-500 hover:scale-105 active:scale-95 text-white flex items-center justify-center shadow-lg shadow-orange-600/20 transition-all cursor-pointer"
             >
               <Volume2 className="w-8 h-8 animate-bounce" />
@@ -443,7 +478,7 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
               }`}>
                 <span className="font-bold block text-sm mb-1">{isCorrect ? 'Chính Xác! Tuyệt vời lắm' : 'Chưa đúng mất rồi!'}</span>
                 <p className="leading-relaxed">
-                  Chữ cái phát ra là <strong className="text-base">{currentQuestion.char}</strong>, có cách đọc phiên âm romaji là <strong>/{currentQuestion.romaji}/</strong>.
+                  Chữ cái phát ra là <strong className="text-base">{currentQuestion.char}</strong>, đọc là <strong>{currentQuestion.romaji}</strong>{currentQuestion.meaning && `, nghĩa là ${currentQuestion.meaning}`}.
                   <br />
                   💡 Gợi nhớ nhanh: "{currentQuestion.mnemonic}"
                 </p>
@@ -498,7 +533,7 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
                     onClick={() => handleCardClick(idx)}
                     className={`h-24 border rounded-2xl flex items-center justify-center transition-all duration-150 select-none cursor-pointer ${cardClass}`}
                   >
-                    <span className={card.type === 'char' ? 'text-3xl font-black' : 'text-xs font-mono font-extrabold uppercase tracking-widest'}>
+                    <span className={card.type === 'char' ? 'text-3xl font-black' : 'text-sm font-bold text-center px-1 leading-tight'}>
                       {card.value}
                     </span>
                   </button>
@@ -514,11 +549,6 @@ export default function InteractiveGame({ progress, onAwardXP }: InteractiveGame
               <div className="space-y-1">
                 <h4 className="text-lg font-bold text-emerald-700 dark:text-emerald-400">Chúc Mừng Bạn Đã Chiến Thắng!</h4>
                 <p className="text-xs text-zinc-500">Bạn đã hoàn thành ghép đôi 12 thẻ chữ chỉ trong vòng <strong className="text-indigo-600">{matchTimer} giây</strong>!</p>
-              </div>
-
-              <div className="p-4 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-100 dark:border-zinc-800 inline-flex items-center gap-3">
-                <Trophy className="w-5 h-5 text-yellow-500" />
-                <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Nhận điểm thành tích: +{matchXPBonus} XP</span>
               </div>
 
               <div className="pt-2 flex gap-3 max-w-xs mx-auto">

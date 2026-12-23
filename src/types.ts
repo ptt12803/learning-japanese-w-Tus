@@ -1,76 +1,54 @@
 export interface Character {
   id: string;
   char: string;
+  say?: string; // Chữ đưa cho máy đọc, khi đọc thẳng "char" dễ sai
   romaji: string;
   type: 'hiragana' | 'katakana' | 'kanji';
-  category: string; // e.g., 'Vowels', 'K-Row', 'Dakuten', etc.
-  mnemonic: string; // Vivid mental explanation
-  visualSvgPath?: string; // Optional custom SVG path
+  category: string; // Tên nhóm hiện trên trang
+  mnemonic: string; // Câu chuyện gợi nhớ
   illustration: {
-    concept: string; // e.g., "Apple" for あ
-    color: string; // Tailwind colors (e.g., "red-500")
-    iconName?: string; // Lucide icon fallback
+    concept: string; // Tên hình gợi nhớ
+    symbol: string; // Emoji hoặc ký tự vẽ to
   };
-  example: {
+  example?: { // Chữ quá hiếm thì không có từ ví dụ
     word: string;
     kana: string;
     meaning: string;
     romaji: string;
   };
+  // Chỉ Kanji mới có
+  hanviet?: string;
+  meaning?: string;
+  kun?: string;
+  on?: string;
 }
 
-export interface GrammarLesson {
+// Một dòng tiếng Nhật kèm cách đọc và nghĩa
+export interface Line {
+  ja: string;
+  romaji: string;
+  vi: string;
+}
+
+export interface QuizItem {
+  question: string;
+  options: string[]; // Thứ tự được xáo lại mỗi lần hiện
+  correct: string; // Phải trùng với một trong các lựa chọn
+  why: string;
+}
+
+// Dùng chung cho bài ngữ pháp có sẵn và bài bạn tự thêm
+export interface Lesson {
   id: string;
   title: string;
-  level: string; // e.g., "N5 - Sơ cấp"
-  explanation: string; // Simple visual explanation with markup
-  examples: {
-    japanese: string;
-    romaji: string;
-    vietnamese: string;
-  }[];
-  quiz: {
-    question: string;
-    options: string[];
-    correctIndex: number;
-    explanation: string;
-  }[];
-}
-
-export interface Badge {
-  id: string;
-  title: string;
-  description: string;
-  icon: string; // Lucide icon identifier
-  color: string; // Tailwind gradient/color class
-  requirement: string; // Description of requirement
-}
-
-export interface QuizHistory {
-  date: string; // YYYY-MM-DD
-  score: number;
-  total: number;
-  xpEarned: number;
-}
-
-export interface XPHistory {
-  date: string; // YYYY-MM-DD
-  xp: number;
-}
-
-export interface UserProgress {
-  xp: number;
-  level: number;
-  streak: number;
-  lastActive: string; // ISO date string YYYY-MM-DD
-  learnedCharacters: string[]; // List of character IDs
-  unlockedBadges: string[]; // List of Badge IDs
-  quizHistory: QuizHistory[];
-  xpHistory: XPHistory[];
-}
-
-export interface SyncData {
-  syncCode: string;
-  progress: UserProgress;
-  updatedAt: string;
+  group?: string;
+  summary: string;
+  pattern?: string; // Công thức
+  points: string[]; // Ý chính
+  words: Line[];
+  examples: Line[];
+  note?: string;
+  body?: string[]; // Ghi chú tự do, chỉ bài tự thêm mới có
+  quiz: QuizItem[];
+  source?: string; // Link đoạn chat gốc
 }

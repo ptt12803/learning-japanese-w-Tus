@@ -1,20 +1,23 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Nihongo Visual
 
-# Run and deploy your AI Studio app
+Trang học chữ cái tiếng Nhật: Hiragana, Katakana, Kanji, quy tắc đọc, trò chơi và ngữ pháp cơ bản.
 
-This contains everything you need to run your app locally.
+Trang không cần API key và không có máy chủ. Mỗi lần có thay đổi trên nhánh `main`, GitHub tự dựng lại trang.
 
-View your app in AI Studio: https://ai.studio/apps/be722adc-d69a-43cb-87c7-9ef8415964d8
+## Muốn sửa nội dung thì mở file nào
 
-## Run Locally
+| Nội dung | File |
+| --- | --- |
+| Chữ Katakana, mẹo nhớ, từ ví dụ | `src/data/katakanaData.ts` |
+| Tenten, trường âm, âm ngắt, âm ghép, chữ dễ nhầm | `src/data/rulesData.ts` |
+| Chữ Hiragana | `src/data/hiraganaData.ts` |
+| Chữ Kanji | `src/data/kanjiData.ts` |
+| Bài ngữ pháp và trắc nghiệm | `src/data/grammarData.ts` |
+| Bài tự thêm, hiện trên mọi máy | `public/bai-hoc-cua-minh.txt` |
 
-**Prerequisites:**  Node.js
+## Chạy thử trên máy (cần Node.js)
 
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+```
+npm install
+npm run dev
+```
